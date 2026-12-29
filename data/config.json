@@ -1,0 +1,12 @@
+{
+  "companyName": "PT Nusantara Karya Mandiri",
+  "companyAddress": "Jl. Jenderal Sudirman Kav. 52-53, Jakarta Selatan",
+  "webAppUrl": "https://script.google.com/macros/s/AKfycbxCY3knflwVZtyEAL0OkYySZcP3_frXg_Ksqv26D_KKT7vQhqTe0XH_B7voCokfLKl3ZQ/exec",
+  "syncToken": "",
+  "autoSync": true,
+  "lastSyncAt": "2026-12-29T07:27:37.931Z",
+  "lastSyncStatus": "error",
+  "lastSyncMessage": "Respons dari Google Apps Script bukan JSON valid.",
+  "spreadsheetName": "",
+  "spreadsheetUrl": ""
+}

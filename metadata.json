@@ -1,0 +1,6 @@
+{
+  "name": "SimaCuti — Sistem Izin & Cuti Karyawan",
+  "description": "Aplikasi pengajuan izin dan cuti karyawan online dengan persetujuan berjenjang, notifikasi real-time, cetak dokumen, ekspor PDF/Excel, PWA, dan integrasi Google Sheets Apps Script.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

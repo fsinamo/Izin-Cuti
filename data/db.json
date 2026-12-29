@@ -1,0 +1,256 @@
+{
+  "employees": [
+    {
+      "id": "emp-admin",
+      "nik": "ADM-001",
+      "username": "admin",
+      "nama": "Administrator HRD",
+      "jabatan": "HR & System Administrator",
+      "bagian": "HRD & Umum",
+      "role": "admin",
+      "kuotaCutiTahunan": 12,
+      "email": "admin@nusantarakarya.co.id",
+      "telepon": "0812-0000-0001",
+      "aktif": true,
+      "passwordHash": "scrypt:d3077cfa801c0598092b79a9e2e7809d:f2c37a53fc1483e2c7ab83d23707b5aab282be15b580d357d476de8175c5599faa0829395d476397a2f72819187efa922a68f2403ad1c1c24b9f53e2942ec96a",
+      "createdAt": "2026-12-29T07:21:49.672Z",
+      "updatedAt": "2026-12-29T07:21:49.672Z"
+    },
+    {
+      "id": "emp-direksi",
+      "nik": "DIR-001",
+      "username": "direksi",
+      "nama": "Hendra Wijaya",
+      "jabatan": "Direktur Operasional",
+      "bagian": "Manajemen",
+      "role": "direksi",
+      "kuotaCutiTahunan": 12,
+      "email": "hendra.wijaya@nusantarakarya.co.id",
+      "telepon": "0812-1100-0002",
+      "aktif": true,
+      "passwordHash": "scrypt:7edb444d9f8c50493d93d497eef053b7:38b54a05ac1eb641b0b9d625c7886143f5e3f38d7b5243822b13ee0c2f9fbfa42163fdadd73373e77043fb947d3f85bbe9c17631f1a2b36c6c72377b4b39332b",
+      "createdAt": "2026-12-29T07:21:49.672Z",
+      "updatedAt": "2026-12-29T07:21:49.672Z"
+    },
+    {
+      "id": "emp-kabag",
+      "nik": "KBG-001",
+      "username": "kabag",
+      "nama": "Siti Rahmawati",
+      "jabatan": "Kepala Bagian Operasional",
+      "bagian": "Operasional",
+      "role": "kepala_bagian",
+      "kuotaCutiTahunan": 12,
+      "email": "siti.rahma@nusantarakarya.co.id",
+      "telepon": "0812-2200-0003",
+      "aktif": true,
+      "passwordHash": "scrypt:e110b0201c66a5713aac4bdcd7c1c467:7172849f50cb63be7b05a0b0e940be952ba18edf20ec315d190ce5ae617bd39682c8598c3693e0a09815a221b78671ba010429bcfc2a2aa76a18aac425c0834f",
+      "createdAt": "2026-12-29T07:21:49.672Z",
+      "updatedAt": "2026-12-29T07:21:49.672Z"
+    },
+    {
+      "id": "emp-payroll",
+      "nik": "PAY-001",
+      "username": "payroll",
+      "nama": "Dewi Lestari",
+      "jabatan": "Staf Senior Payroll",
+      "bagian": "Keuangan & Payroll",
+      "role": "payroll",
+      "kuotaCutiTahunan": 12,
+      "email": "dewi.lestari@nusantarakarya.co.id",
+      "telepon": "0812-3300-0004",
+      "aktif": true,
+      "passwordHash": "scrypt:4165868e1bafb4d84d8ca98d6a07b949:226d19cb25535f0c5d5a483a95f943a11c4755c9e369ef2e078bdcd1e0cb9a905109729d98dc3715714d009e88397cceaa9c925b66be78370dc8a79ad5482492",
+      "createdAt": "2026-12-29T07:21:49.672Z",
+      "updatedAt": "2026-12-29T07:21:49.672Z"
+    },
+    {
+      "id": "emp-budi",
+      "nik": "KRY-001",
+      "username": "budi",
+      "nama": "Budi Santoso",
+      "jabatan": "Staf Operasional Lapangan",
+      "bagian": "Operasional",
+      "role": "karyawan",
+      "kuotaCutiTahunan": 12,
+      "email": "budi.santoso@nusantarakarya.co.id",
+      "telepon": "0812-4400-0005",
+      "aktif": true,
+      "passwordHash": "scrypt:560143bf7f92f8052b1dee73d6ffa319:ae1176622128a946a2171ab5c95dfc8f148300d65741291b137c5551c2d21f8ff322d15d4f45da72dc3fb827ba8c5ce571a1d65a9d0f79a4f53e152e854e4f1b",
+      "createdAt": "2026-12-29T07:21:49.672Z",
+      "updatedAt": "2026-12-29T07:21:49.672Z"
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-seed-1",
+      "noPengajuan": "CUTI/2026/11/001",
+      "jenis": "cuti",
+      "tanggalPengajuan": "2026-11-05",
+      "employeeId": "emp-budi",
+      "namaKaryawan": "Budi Santoso",
+      "nik": "KRY-001",
+      "jabatan": "Staf Operasional Lapangan",
+      "bagian": "Operasional",
+      "tanggalMulai": "2026-11-12",
+      "tanggalSelesai": "2026-11-14",
+      "lamaCuti": 3,
+      "jamMulai": "",
+      "jamSelesai": "",
+      "lamaIzin": "",
+      "tipeIzin": "",
+      "keperluan": "Keperluan keluarga di luar kota (pernikahan saudara kandung).",
+      "status": "disetujui",
+      "ttdPemohon": {
+        "nama": "Budi Santoso",
+        "waktu": "2026-11-05T08:30:00.000Z"
+      },
+      "ttdKabag": {
+        "nama": "Siti Rahmawati",
+        "userId": "emp-kabag",
+        "status": "disetujui",
+        "catatan": "Tugas operasional sudah didelegasikan.",
+        "waktu": "2026-11-05T10:15:00.000Z"
+      },
+      "ttdDireksi": {
+        "nama": "Hendra Wijaya",
+        "userId": "emp-direksi",
+        "status": "disetujui",
+        "catatan": "Disetujui, harap serah terima sebelum berangkat.",
+        "waktu": "2026-11-06T09:00:00.000Z"
+      },
+      "createdAt": "2026-11-05T08:30:00.000Z",
+      "updatedAt": "2026-11-06T09:00:00.000Z"
+    },
+    {
+      "id": "req-seed-2",
+      "noPengajuan": "IZIN/2026/12/001",
+      "jenis": "izin",
+      "tanggalPengajuan": "2026-12-20",
+      "employeeId": "emp-budi",
+      "namaKaryawan": "Budi Santoso",
+      "nik": "KRY-001",
+      "jabatan": "Staf Operasional Lapangan",
+      "bagian": "Operasional",
+      "tanggalMulai": "2026-12-22",
+      "tanggalSelesai": "2026-12-22",
+      "lamaCuti": 0,
+      "jamMulai": "13:00",
+      "jamSelesai": "16:00",
+      "lamaIzin": "3 Jam",
+      "tipeIzin": "Izin Pulang Awal",
+      "keperluan": "Kontrol kesehatan rutin di rumah sakit.",
+      "status": "menunggu_kabag",
+      "ttdPemohon": {
+        "nama": "Budi Santoso",
+        "waktu": "2026-12-20T09:10:00.000Z"
+      },
+      "ttdKabag": {
+        "nama": "",
+        "userId": "",
+        "status": "menunggu",
+        "catatan": "",
+        "waktu": ""
+      },
+      "ttdDireksi": {
+        "nama": "",
+        "userId": "",
+        "status": "menunggu",
+        "catatan": "",
+        "waktu": ""
+      },
+      "createdAt": "2026-12-20T09:10:00.000Z",
+      "updatedAt": "2026-12-20T09:10:00.000Z"
+    },
+    {
+      "id": "req-seed-3",
+      "noPengajuan": "CUTI/2026/12/002",
+      "jenis": "cuti",
+      "tanggalPengajuan": "2026-12-24",
+      "employeeId": "emp-kabag",
+      "namaKaryawan": "Siti Rahmawati",
+      "nik": "KBG-001",
+      "jabatan": "Kepala Bagian Operasional",
+      "bagian": "Operasional",
+      "tanggalMulai": "2026-12-29",
+      "tanggalSelesai": "2026-12-30",
+      "lamaCuti": 2,
+      "jamMulai": "",
+      "jamSelesai": "",
+      "lamaIzin": "",
+      "tipeIzin": "",
+      "keperluan": "Cuti akhir tahun bersama keluarga.",
+      "status": "menunggu_direksi",
+      "ttdPemohon": {
+        "nama": "Siti Rahmawati",
+        "waktu": "2026-12-24T08:00:00.000Z"
+      },
+      "ttdKabag": {
+        "nama": "Siti Rahmawati",
+        "userId": "emp-kabag",
+        "status": "disetujui",
+        "catatan": "Pengajuan Kepala Bagian langsung ke Direksi.",
+        "waktu": "2026-12-24T08:00:00.000Z"
+      },
+      "ttdDireksi": {
+        "nama": "",
+        "userId": "",
+        "status": "menunggu",
+        "catatan": "",
+        "waktu": ""
+      },
+      "createdAt": "2026-12-24T08:00:00.000Z",
+      "updatedAt": "2026-12-24T08:00:00.000Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif-seed-1",
+      "targetUserIds": [],
+      "targetRoles": [
+        "kepala_bagian"
+      ],
+      "targetBagian": "Operasional",
+      "judul": "Pengajuan Izin Baru Menunggu Persetujuan",
+      "pesan": "Budi Santoso mengajukan IZIN/2026/12/001 (Izin Pulang Awal).",
+      "requestId": "req-seed-2",
+      "noPengajuan": "IZIN/2026/12/001",
+      "jenis": "izin",
+      "tipe": "warning",
+      "readBy": [],
+      "createdAt": "2026-12-20T09:10:00.000Z"
+    },
+    {
+      "id": "notif-seed-2",
+      "targetUserIds": [],
+      "targetRoles": [
+        "direksi"
+      ],
+      "targetBagian": "",
+      "judul": "Pengajuan Cuti Menunggu Persetujuan Direksi",
+      "pesan": "Siti Rahmawati mengajukan CUTI/2026/12/002 selama 2 hari.",
+      "requestId": "req-seed-3",
+      "noPengajuan": "CUTI/2026/12/002",
+      "jenis": "cuti",
+      "tipe": "info",
+      "readBy": [],
+      "createdAt": "2026-12-24T08:00:00.000Z"
+    },
+    {
+      "id": "notif-seed-3",
+      "targetUserIds": [
+        "emp-budi"
+      ],
+      "targetRoles": [],
+      "targetBagian": "",
+      "judul": "Pengajuan Cuti Disetujui Direksi",
+      "pesan": "Pengajuan CUTI/2026/11/001 milik Budi Santoso (3 hari) telah disetujui.",
+      "requestId": "req-seed-1",
+      "noPengajuan": "CUTI/2026/11/001",
+      "jenis": "cuti",
+      "tipe": "success",
+      "readBy": [],
+      "createdAt": "2026-11-06T09:00:00.000Z"
+    }
+  ]
+}
