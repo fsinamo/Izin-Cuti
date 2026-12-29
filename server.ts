@@ -50,12 +50,6 @@ interface StoredDB {
   notifications: AppNotification[];
 }
 
-interface SessionEntry {
-  token: string;
-  userId: string;
-  expiresAt: number;
-}
-
 interface AuthRequest extends Request {
   authUser?: StoredEmployee;
   authToken?: string;
@@ -72,8 +66,82 @@ const DEFAULT_DEPARTMENTS = [
   'Logistik',
 ];
 
-const sessions = new Map<string, SessionEntry>();
-const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const FALLBACK_SESSION_SECRET = crypto.randomBytes(32);
+const revokedJtis = new Map<string, number>();
+
+function getSessionSecret(): Buffer {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret) {
+    return crypto.createHash('sha256').update(envSecret).digest();
+  }
+  const syncToken = process.env.GOOGLE_SCRIPT_SYNC_TOKEN?.trim();
+  if (syncToken) {
+    return crypto.createHmac('sha256', syncToken).update('simacuti-session-key-v1').digest();
+  }
+  return FALLBACK_SESSION_SECRET;
+}
+
+function passwordTag(passwordHash: string): string {
+  return crypto.createHash('sha256').update(passwordHash).digest('hex').slice(0, 12);
+}
+
+function createSignedToken(user: StoredEmployee): string {
+  const now = Date.now();
+  const payload = {
+    uid: user.id,
+    pv: passwordTag(user.passwordHash),
+    jti: crypto.randomBytes(12).toString('hex'),
+    iat: now,
+    exp: now + SESSION_TTL_MS,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sigB64 = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(payloadB64)
+    .digest('base64url');
+  return `${payloadB64}.${sigB64}`;
+}
+
+function verifySignedToken(
+  token: string | undefined
+): { uid: string; pv: string; jti: string; exp: number } | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return null;
+  const expectedSig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(payloadB64)
+    .digest();
+  let providedSig: Buffer;
+  try {
+    providedSig = Buffer.from(sigB64, 'base64url');
+  } catch {
+    return null;
+  }
+  if (providedSig.length !== expectedSig.length) return null;
+  if (!crypto.timingSafeEqual(providedSig, expectedSig)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf-8')) as {
+      uid?: string;
+      pv?: string;
+      jti?: string;
+      exp?: number;
+    };
+    if (!payload.uid || !payload.pv || !payload.jti || typeof payload.exp !== 'number') {
+      return null;
+    }
+    const now = Date.now();
+    if (payload.exp < now) return null;
+    const revokedExp = revokedJtis.get(payload.jti);
+    if (revokedExp && revokedExp >= now) return null;
+    return { uid: payload.uid, pv: payload.pv, jti: payload.jti, exp: payload.exp };
+  } catch {
+    return null;
+  }
+}
 
 // Password hashing using scrypt with random salt
 function hashPassword(password: string): string {
@@ -824,18 +892,11 @@ function createId(prefix: string): string {
 }
 
 function validateToken(token: string | undefined): StoredEmployee | null {
-  if (!token) return null;
-  const entry = sessions.get(token);
-  if (!entry) return null;
-  if (entry.expiresAt < Date.now()) {
-    sessions.delete(token);
-    return null;
-  }
-  const user = db.employees.find((e) => e.id === entry.userId && e.aktif);
-  if (!user) {
-    sessions.delete(token);
-    return null;
-  }
+  const payload = verifySignedToken(token);
+  if (!payload) return null;
+  const user = db.employees.find((e) => e.id === payload.uid && e.aktif);
+  if (!user) return null;
+  if (passwordTag(user.passwordHash) !== payload.pv) return null;
   return user;
 }
 
@@ -922,12 +983,7 @@ app.post('/api/auth/login', (req, res) => {
     res.status(401).json({ error: 'Username atau password salah.' });
     return;
   }
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, {
-    token,
-    userId: user.id,
-    expiresAt: Date.now() + SESSION_TTL_MS,
-  });
+  const token = createSignedToken(user);
   res.json({
     token,
     user: toPublicEmployee(user),
@@ -935,13 +991,18 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/auth/logout', requireAuth, (req: AuthRequest, res) => {
-  if (req.authToken) {
-    sessions.delete(req.authToken);
+  const now = Date.now();
+  for (const [k, exp] of revokedJtis) {
+    if (exp < now) revokedJtis.delete(k);
+  }
+  const payload = verifySignedToken(req.authToken);
+  if (payload) {
+    revokedJtis.set(payload.jti, payload.exp);
   }
   res.json({ ok: true });
 });
 
-app.post('/api/auth/change-password', requireAuth, (req: AuthRequest, res) => {
+app.post('/api/auth/change-password', requireAuth, async (req: AuthRequest, res) => {
   const currentPassword = String(req.body?.currentPassword || '');
   const newPassword = String(req.body?.newPassword || '');
   if (!currentPassword || !newPassword) {
@@ -960,8 +1021,16 @@ app.post('/api/auth/change-password', requireAuth, (req: AuthRequest, res) => {
   user.passwordHash = hashPassword(newPassword);
   user.updatedAt = new Date().toISOString();
   saveDB(db);
-  scheduleAutoSync();
-  res.json({ ok: true, message: 'Password berhasil diperbarui.' });
+  if (IS_VERCEL) {
+    await syncNowIfVercel();
+  } else {
+    scheduleAutoSync();
+  }
+  res.json({
+    ok: true,
+    token: createSignedToken(user),
+    message: 'Password berhasil diperbarui.',
+  });
 });
 
 // Bootstrap entire authorized workspace state
@@ -1614,6 +1683,63 @@ app.put('/api/company', requireAuth, requireRoles('admin'), async (req, res) => 
     ok: true,
     message: 'Nama perusahaan dan alamat berhasil disimpan permanen.',
     config: toPublicConfig(config),
+  });
+});
+
+// Admin-only reset default/seed data endpoint
+app.post('/api/admin/reset-data', requireAuth, requireRoles('admin'), async (req, res) => {
+  const mode = String(req.body?.mode || '');
+  const confirmText = String(req.body?.confirmText || '').trim().toUpperCase();
+  if (confirmText !== 'RESET') {
+    res.status(400).json({ error: 'Ketik RESET untuk mengonfirmasi penghapusan data.' });
+    return;
+  }
+  if (mode !== 'transactions_only' && mode !== 'full_factory') {
+    res.status(400).json({ error: 'Mode reset tidak valid.' });
+    return;
+  }
+
+  db.requests = [];
+  db.notifications = [];
+  let removedEmployees = 0;
+
+  if (mode === 'full_factory') {
+    const beforeCount = db.employees.length;
+    db.employees = db.employees.filter((e) => e.role === 'admin' && e.aktif);
+    ensureAdminAccount();
+    removedEmployees = Math.max(0, beforeCount - db.employees.length);
+  }
+
+  saveDB(db);
+  broadcastEvent('sync:pulled', { ts: Date.now() });
+
+  let sheetsSyncNote = '';
+  if (config.webAppUrl) {
+    if (IS_VERCEL) {
+      try {
+        const syncRes = await pushToGoogleSheets();
+        sheetsSyncNote = syncRes.ok
+          ? ' Data di Google Sheets ikut dibersihkan.'
+          : ` Catatan Google Sheets: ${syncRes.message}`;
+      } catch {
+        sheetsSyncNote = ' Gagal menyinkronkan ke Google Sheets secara otomatis.';
+      }
+    } else {
+      scheduleAutoSync();
+      sheetsSyncNote = ' Sinkronisasi pembersihan ke Google Sheets sedang berjalan.';
+    }
+  }
+
+  const message =
+    mode === 'full_factory'
+      ? `Reset selesai. Seluruh pengajuan, notifikasi, dan ${removedEmployees} data karyawan non-admin telah dihapus. Akun Admin tetap aman.${sheetsSyncNote}`
+      : `Reset selesai. Seluruh riwayat pengajuan cuti/izin dan notifikasi telah dihapus. Seluruh akun karyawan tetap aman.${sheetsSyncNote}`;
+
+  res.json({
+    ok: true,
+    mode,
+    removedEmployees,
+    message,
   });
 });
 

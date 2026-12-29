@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, KeyRound, CheckCircle2, AlertCircle, Save } from 'lucide-react';
+import { Building2, KeyRound, CheckCircle2, AlertCircle, Save, Trash2, AlertTriangle } from 'lucide-react';
 import type { EmployeePublic, SheetsConfigPublic } from '../types.ts';
 import { getRoleLabel } from '../utils/format.ts';
 
@@ -9,6 +9,8 @@ interface ProfilePasswordViewProps {
   companyAddress: string;
   apiFetch: <T>(path: string, options?: RequestInit) => Promise<T>;
   onCompanyUpdated: (next: SheetsConfigPublic) => void;
+  onTokenUpdated?: (nextToken: string) => void;
+  onDataReset?: () => Promise<void>;
 }
 
 export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
@@ -17,6 +19,8 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
   companyAddress,
   apiFetch,
   onCompanyUpdated,
+  onTokenUpdated,
+  onDataReset,
 }) => {
   const [editCompanyName, setEditCompanyName] = useState(companyName);
   const [editCompanyAddress, setEditCompanyAddress] = useState(companyAddress);
@@ -29,6 +33,11 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [pendingResetMode, setPendingResetMode] = useState<'transactions_only' | 'full_factory' | null>(null);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     if (!isCompanyDirtyRef.current) {
@@ -80,10 +89,13 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
     }
     setBusy(true);
     try {
-      const res = await apiFetch<{ message: string }>('/api/auth/change-password', {
+      const res = await apiFetch<{ message: string; token?: string }>('/api/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({ currentPassword, newPassword }),
       });
+      if (res.token && onTokenUpdated) {
+        onTokenUpdated(res.token);
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -95,6 +107,34 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    if (!pendingResetMode) return;
+    setResetFeedback(null);
+    setResetBusy(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; message: string }>('/api/admin/reset-data', {
+        method: 'POST',
+        body: JSON.stringify({
+          mode: pendingResetMode,
+          confirmText: resetConfirmText.trim(),
+        }),
+      });
+      setPendingResetMode(null);
+      setResetConfirmText('');
+      setResetFeedback({ type: 'ok', text: res.message });
+      if (onDataReset) {
+        await onDataReset();
+      }
+    } catch (err) {
+      setResetFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal mereset data aplikasi.',
+      });
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -308,6 +348,126 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Admin Data Reset Section */}
+      {user.role === 'admin' && (
+        <div className="bg-white rounded-xl border border-red-200 p-4 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-red-700 pb-2 border-b border-red-100">
+            <Trash2 className="w-4 h-4 text-red-600" />
+            <span>Reset Data Bawaan Aplikasi (Khusus Admin)</span>
+          </div>
+
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Gunakan fitur ini untuk membersihkan data contoh/bawaan aplikasi sebelum digunakan secara nyata. Nama, alamat perusahaan, dan link Google Sheets tidak akan dihapus.
+          </p>
+
+          {resetFeedback && (
+            <div
+              className={`flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                resetFeedback.type === 'ok'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-red-200 bg-red-50 text-red-700'
+              }`}
+            >
+              {resetFeedback.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              )}
+              <span>{resetFeedback.text}</span>
+            </div>
+          )}
+
+          {!pendingResetMode ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-lg border border-slate-200 p-3.5 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold text-slate-900">Hapus Pengajuan &amp; Notifikasi</div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Menghapus semua riwayat cuti, izin, dan notifikasi. Seluruh data karyawan tetap disimpan.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetFeedback(null);
+                    setResetConfirmText('');
+                    setPendingResetMode('transactions_only');
+                  }}
+                  className="w-full rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold px-3 py-2 cursor-pointer"
+                >
+                  Hapus Transaksi
+                </button>
+              </div>
+
+              <div className="rounded-lg border border-red-200 bg-red-50/40 p-3.5 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold text-red-900">Hapus Semua Data Bawaan</div>
+                  <p className="text-[11px] text-red-700/80 mt-1">
+                    Menghapus semua pengajuan, notifikasi, dan akun karyawan contoh. Hanya menyisakan akun Admin aktif.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetFeedback(null);
+                    setResetConfirmText('');
+                    setPendingResetMode('full_factory');
+                  }}
+                  className="w-full rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-2 cursor-pointer"
+                >
+                  Reset Total (Sisakan Admin)
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-red-300 bg-red-50 p-4 space-y-3">
+              <div className="flex items-start gap-2 text-xs text-red-800">
+                <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+                <div>
+                  <div className="font-bold">
+                    {pendingResetMode === 'full_factory'
+                      ? 'Konfirmasi Reset Total (Sisakan Akun Admin)'
+                      : 'Konfirmasi Hapus Semua Pengajuan & Notifikasi'}
+                  </div>
+                  <p className="mt-1">
+                    Tindakan ini tidak dapat dibatalkan dan akan ikut tersinkron ke Google Sheets jika terhubung. Ketik{' '}
+                    <span className="font-mono font-bold">RESET</span> di bawah untuk melanjutkan.
+                  </p>
+                </div>
+              </div>
+              <input
+                type="text"
+                value={resetConfirmText}
+                onChange={(e) => setResetConfirmText(e.target.value)}
+                placeholder="Ketik RESET"
+                className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-xs sm:text-sm font-mono uppercase focus:outline-none focus:border-red-600"
+              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={resetBusy}
+                  onClick={() => {
+                    setPendingResetMode(null);
+                    setResetConfirmText('');
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3.5 py-2 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={resetBusy || resetConfirmText.trim().toUpperCase() !== 'RESET'}
+                  onClick={() => void handleConfirmReset()}
+                  className="rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 cursor-pointer"
+                >
+                  {resetBusy ? 'Menghapus Data...' : 'Ya, Hapus Data'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

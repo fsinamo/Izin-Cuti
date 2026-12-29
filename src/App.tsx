@@ -63,6 +63,7 @@ export default function App() {
   // Auth token kept in JS/React memory only (never localStorage)
   const [token, setToken] = useState<string>('');
   const [currentUser, setCurrentUser] = useState<EmployeePublic | null>(null);
+  const [authNotice, setAuthNotice] = useState<string>('');
   const [publicInfo, setPublicInfo] = useState({
     companyName: DEFAULT_CONFIG.companyName,
     companyAddress: DEFAULT_CONFIG.companyAddress,
@@ -84,6 +85,10 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const balanceYearRef = useRef(balanceYear);
+  const userRoleRef = useRef(currentUser?.role);
+  balanceYearRef.current = balanceYear;
+  userRoleRef.current = currentUser?.role;
 
   const pushToast = useCallback((title: string, body: string, tone: ToastMessage['tone'] = 'info') => {
     const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -130,9 +135,10 @@ export default function App() {
         throw new Error('Tidak dapat terhubung ke server. Pastikan koneksi internet aktif.');
       }
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401 && path !== '/api/auth/login') {
+      if (res.status === 401 && path !== '/api/auth/login' && token) {
         setToken('');
         setCurrentUser(null);
+        setAuthNotice('Sesi Anda telah berakhir. Silakan login kembali.');
       }
       if (!res.ok) {
         throw new Error((data as { error?: string }).error || `Permintaan gagal (${res.status}).`);
@@ -172,9 +178,18 @@ export default function App() {
     [token, apiFetch]
   );
 
+  const loadBootstrapRef = useRef(loadBootstrap);
+  const loadBalancesRef = useRef(loadBalances);
+  const pushToastRef = useRef(pushToast);
+  loadBootstrapRef.current = loadBootstrap;
+  loadBalancesRef.current = loadBalances;
+  pushToastRef.current = pushToast;
+
   useEffect(() => {
     if (token && isOnline) {
-      void loadBootstrap();
+      void loadBootstrap().catch(() => {
+        // handled inside apiFetch (e.g. 401 notice or network error)
+      });
     }
   }, [token, isOnline, loadBootstrap]);
 
@@ -258,25 +273,25 @@ export default function App() {
             setNotifications((prev) =>
               prev.some((n) => n.id === notif.id) ? prev : [notif, ...prev]
             );
-            pushToast(notif.judul, notif.pesan, notif.tipe);
+            pushToastRef.current(notif.judul, notif.pesan, notif.tipe);
           } else if (msg.event === 'request:created') {
             const created = msg.payload as LeavePermitRequest;
             setRequests((prev) =>
               prev.some((r) => r.id === created.id) ? prev : [created, ...prev]
             );
-            void loadBalances(balanceYear);
+            void loadBalancesRef.current(balanceYearRef.current).catch(() => {});
           } else if (msg.event === 'request:updated') {
             const updated = msg.payload as LeavePermitRequest;
             setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
             setSelectedRequest((curr) => (curr?.id === updated.id ? updated : curr));
-            void loadBalances(balanceYear);
+            void loadBalancesRef.current(balanceYearRef.current).catch(() => {});
           } else if (msg.event === 'request:deleted') {
             const { id } = msg.payload as { id: string };
             setRequests((prev) => prev.filter((r) => r.id !== id));
             setSelectedRequest((curr) => (curr?.id === id ? null : curr));
-            void loadBalances(balanceYear);
+            void loadBalancesRef.current(balanceYearRef.current).catch(() => {});
           } else if (msg.event === 'employee:updated') {
-            void loadBootstrap();
+            void loadBootstrapRef.current().catch(() => {});
           } else if (msg.event === 'config:updated') {
             const cfg = msg.payload as SheetsConfigPublic;
             setSheetsConfig((prev) => ({
@@ -286,7 +301,7 @@ export default function App() {
               lastSyncAt: cfg.lastSyncAt,
               lastSyncStatus: cfg.lastSyncStatus,
               lastSyncMessage: cfg.lastSyncMessage,
-              ...(currentUser?.role === 'admin' ? cfg : {}),
+              ...(userRoleRef.current === 'admin' ? cfg : {}),
             }));
             setPublicInfo((prev) => ({
               ...prev,
@@ -294,7 +309,7 @@ export default function App() {
               companyAddress: cfg.companyAddress || prev.companyAddress,
             }));
           } else if (msg.event === 'sync:pulled') {
-            void loadBootstrap();
+            void loadBootstrapRef.current().catch(() => {});
           }
         } catch {
           // ignore malformed messages
@@ -326,7 +341,7 @@ export default function App() {
         wsRef.current = null;
       }
     };
-  }, [token, isOnline, balanceYear, loadBalances, loadBootstrap, pushToast, currentUser?.role]);
+  }, [token, isOnline]);
 
   const handleLogin = async (username: string, password: string) => {
     const res = await fetch('/api/auth/login', {
@@ -340,6 +355,7 @@ export default function App() {
       throw new Error((data as { error?: string }).error || 'Gagal login.');
     }
     const { token: nextToken, user } = data as { token: string; user: EmployeePublic };
+    setAuthNotice('');
     setToken(nextToken);
     setCurrentUser(user);
     setActiveTab('dashboard');
@@ -351,6 +367,7 @@ export default function App() {
     } catch {
       // clear locally anyway
     }
+    setAuthNotice('');
     setToken('');
     setCurrentUser(null);
     setSelectedRequest(null);
@@ -451,6 +468,7 @@ export default function App() {
           companyName={publicInfo.companyName}
           companyAddress={publicInfo.companyAddress}
           sheetsConfigured={publicInfo.webAppUrlConfigured}
+          notice={authNotice}
           onLogin={handleLogin}
         />
       ) : (
@@ -687,6 +705,10 @@ export default function App() {
                       companyName: next.companyName || prev.companyName,
                       companyAddress: next.companyAddress || prev.companyAddress,
                     }));
+                  }}
+                  onTokenUpdated={(nextToken) => setToken(nextToken)}
+                  onDataReset={async () => {
+                    await loadBootstrap();
                   }}
                 />
               )}

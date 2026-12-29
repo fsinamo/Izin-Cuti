@@ -1,26 +1,20 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, User, ArrowRight } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 interface LoginScreenProps {
   companyName: string;
   companyAddress: string;
   sheetsConfigured: boolean;
+  notice?: string;
   onLogin: (username: string, password: string) => Promise<void>;
 }
-
-const DEMO_ACCOUNTS = [
-  { role: 'Admin HRD', user: 'admin', pass: 'admin' },
-  { role: 'Direksi', user: 'direksi', pass: '123456' },
-  { role: 'Kepala Bagian', user: 'kabag', pass: '123456' },
-  { role: 'Payroll', user: 'payroll', pass: '123456' },
-  { role: 'Karyawan', user: 'budi', pass: '123456' },
-];
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   companyName,
   companyAddress,
   sheetsConfigured,
+  notice,
   onLogin,
 }) => {
   const [username, setUsername] = useState('');
@@ -99,6 +93,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </p>
 
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-8 space-y-5">
+            {notice && !error && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                {notice}
+              </div>
+            )}
             {error && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 {error}
@@ -118,7 +117,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Contoh: admin"
+                  placeholder="Masukkan username"
                   className="w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8]"
                 />
               </div>
@@ -160,33 +159,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
-
-          {/* Compact first-run & role quick fill */}
-          <div className="mt-8 pt-6 border-t border-slate-200">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-600 mb-3">
-              <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
-              <span>Akses Awal & Simulasi Peran (klik untuk mengisi)</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.user}
-                  type="button"
-                  onClick={() => {
-                    setUsername(acc.user);
-                    setPassword(acc.pass);
-                    setError('');
-                  }}
-                  className="text-left rounded-lg border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 px-3 py-2 transition-colors cursor-pointer"
-                >
-                  <div className="text-xs font-semibold text-slate-900">{acc.role}</div>
-                  <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                    {acc.user} / {acc.pass}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
 
         <footer className="text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
