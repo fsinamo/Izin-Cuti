@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "{data,google-apps-script}/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",

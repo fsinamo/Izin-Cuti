@@ -4,9 +4,9 @@
   "webAppUrl": "https://script.google.com/macros/s/AKfycbxCY3knflwVZtyEAL0OkYySZcP3_frXg_Ksqv26D_KKT7vQhqTe0XH_B7voCokfLKl3ZQ/exec",
   "syncToken": "",
   "autoSync": true,
-  "lastSyncAt": "2026-12-29T07:27:37.931Z",
-  "lastSyncStatus": "error",
-  "lastSyncMessage": "Respons dari Google Apps Script bukan JSON valid.",
-  "spreadsheetName": "",
-  "spreadsheetUrl": ""
+  "lastSyncAt": "2026-12-29T08:49:58.502Z",
+  "lastSyncStatus": "ok",
+  "lastSyncMessage": "Data berhasil ditarik dari Google Sheets.",
+  "spreadsheetName": "Izin Cuti",
+  "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1A1UZvkeYjpkuQBBc2GB9GrxP5poUcXzpCYd7gHuuUfQ/edit"
 }

@@ -20,11 +20,14 @@ dotenv.config();
 
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const PORT = Number(process.env.PORT || 3000);
+const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
 const DATA_DIR = IS_VERCEL
   ? path.resolve('/tmp', 'simacuti-data')
-  : path.resolve(process.cwd(), 'data');
+  : BUNDLED_DATA_DIR;
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+const BUNDLED_DB_FILE = path.join(BUNDLED_DATA_DIR, 'db.json');
+const BUNDLED_CONFIG_FILE = path.join(BUNDLED_DATA_DIR, 'config.json');
 const APPS_SCRIPT_FILE = path.resolve(process.cwd(), 'google-apps-script', 'Code.gs');
 
 interface StoredEmployee extends EmployeePublic {
@@ -75,9 +78,20 @@ function getSessionSecret(): Buffer {
   if (envSecret) {
     return crypto.createHash('sha256').update(envSecret).digest();
   }
-  const syncToken = process.env.GOOGLE_SCRIPT_SYNC_TOKEN?.trim();
-  if (syncToken) {
-    return crypto.createHmac('sha256', syncToken).update('simacuti-session-key-v1').digest();
+  const envSyncToken = process.env.GOOGLE_SCRIPT_SYNC_TOKEN?.trim();
+  if (envSyncToken) {
+    return crypto.createHmac('sha256', envSyncToken).update('simacuti-session-key-v1').digest();
+  }
+  // Derive a consistent server-only key across serverless instances from active admin password hashes
+  if (Array.isArray(db?.employees) && db.employees.length > 0) {
+    const adminHashes = db.employees
+      .filter((e) => e.role === 'admin' && e.aktif && e.passwordHash)
+      .map((e) => e.passwordHash)
+      .sort()
+      .join('|');
+    if (adminHashes) {
+      return crypto.createHash('sha256').update(`simacuti-v1::${adminHashes}`).digest();
+    }
   }
   return FALLBACK_SESSION_SECRET;
 }
@@ -205,17 +219,29 @@ function loadConfig(): StoredConfig {
     spreadsheetName: '',
     spreadsheetUrl: '',
   };
-  if (fs.existsSync(CONFIG_FILE)) {
+  const candidates = IS_VERCEL ? [CONFIG_FILE, BUNDLED_CONFIG_FILE] : [CONFIG_FILE];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
     try {
-      const saved = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf-8')) as Partial<StoredConfig>;
+      const saved = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Partial<StoredConfig>;
+      const resolvedUrl =
+        IS_VERCEL && defaults.webAppUrl
+          ? defaults.webAppUrl
+          : saved.webAppUrl || defaults.webAppUrl;
+      const resolvedToken =
+        IS_VERCEL && defaults.syncToken
+          ? defaults.syncToken
+          : saved.syncToken !== undefined
+          ? saved.syncToken
+          : defaults.syncToken;
       return {
         ...defaults,
         ...saved,
-        webAppUrl: saved.webAppUrl || defaults.webAppUrl,
-        syncToken: saved.syncToken !== undefined ? saved.syncToken : defaults.syncToken,
+        webAppUrl: resolvedUrl,
+        syncToken: resolvedToken,
       };
     } catch {
-      return defaults;
+      // try next candidate
     }
   }
   try {
@@ -526,9 +552,11 @@ function createInitialDB(): StoredDB {
 
 function loadDB(): StoredDB {
   ensureDataDir();
-  if (fs.existsSync(DB_FILE)) {
+  const candidates = IS_VERCEL ? [DB_FILE, BUNDLED_DB_FILE] : [DB_FILE];
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
     try {
-      const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as StoredDB;
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as StoredDB;
       if (Array.isArray(parsed.employees) && parsed.employees.length > 0) {
         return {
           employees: parsed.employees,
@@ -537,7 +565,7 @@ function loadDB(): StoredDB {
         };
       }
     } catch {
-      // fall through to recreate
+      // try next candidate
     }
   }
   const initial = createInitialDB();

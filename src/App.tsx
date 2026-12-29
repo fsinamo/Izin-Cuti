@@ -85,6 +85,9 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const tokenRef = useRef<string>(token);
+  tokenRef.current = token;
+  const bootstrapSeqRef = useRef<number>(0);
   const balanceYearRef = useRef(balanceYear);
   const userRoleRef = useRef(currentUser?.role);
   balanceYearRef.current = balanceYear;
@@ -117,6 +120,7 @@ export default function App() {
         markOffline();
         throw new Error('Koneksi internet terputus.');
       }
+      const activeToken = tokenRef.current;
       let res: Response;
       try {
         res = await fetch(path, {
@@ -124,7 +128,7 @@ export default function App() {
           cache: 'no-store',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
             ...(options.headers || {}),
           },
         });
@@ -135,24 +139,30 @@ export default function App() {
         throw new Error('Tidak dapat terhubung ke server. Pastikan koneksi internet aktif.');
       }
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401 && path !== '/api/auth/login' && token) {
-        setToken('');
-        setCurrentUser(null);
-        setAuthNotice('Sesi Anda telah berakhir. Silakan login kembali.');
+      if (res.status === 401 && path !== '/api/auth/login') {
+        if (tokenRef.current === activeToken || !tokenRef.current) {
+          tokenRef.current = '';
+          setToken('');
+          setCurrentUser(null);
+          setAuthNotice('Sesi Anda telah berakhir. Silakan login kembali.');
+        }
       }
       if (!res.ok) {
         throw new Error((data as { error?: string }).error || `Permintaan gagal (${res.status}).`);
       }
       return data as T;
     },
-    [token, markOffline]
+    [markOffline]
   );
 
   const loadBootstrap = useCallback(
     async (yearOverride?: number) => {
-      if (!token) return;
+      const activeToken = tokenRef.current;
+      if (!activeToken) return;
+      const seq = ++bootstrapSeqRef.current;
       const yr = yearOverride ?? balanceYear;
       const data = await apiFetch<AppBootstrapData>(`/api/bootstrap?year=${yr}`);
+      if (tokenRef.current !== activeToken || bootstrapSeqRef.current !== seq) return;
       setCurrentUser(data.user);
       setDepartments(data.departments);
       setEmployees(data.employees);
@@ -166,16 +176,18 @@ export default function App() {
         webAppUrlConfigured: data.company.webAppUrlConfigured,
       });
     },
-    [token, balanceYear, apiFetch]
+    [balanceYear, apiFetch]
   );
 
   const loadBalances = useCallback(
     async (yr: number) => {
-      if (!token) return;
+      const activeToken = tokenRef.current;
+      if (!activeToken) return;
       const res = await apiFetch<{ balances: LeaveBalanceRow[] }>(`/api/leave-balances?year=${yr}`);
+      if (tokenRef.current !== activeToken) return;
       setLeaveBalances(res.balances);
     },
-    [token, apiFetch]
+    [apiFetch]
   );
 
   const loadBootstrapRef = useRef(loadBootstrap);
@@ -187,11 +199,11 @@ export default function App() {
 
   useEffect(() => {
     if (token && isOnline) {
-      void loadBootstrap().catch(() => {
+      void loadBootstrapRef.current().catch(() => {
         // handled inside apiFetch (e.g. 401 notice or network error)
       });
     }
-  }, [token, isOnline, loadBootstrap]);
+  }, [token, isOnline, balanceYear]);
 
   // Real-time WebSocket connection for instant notifications & live table updates
   // Gracefully falls back to silent HTTP polling when WS is unavailable (e.g., Vercel serverless)
@@ -213,18 +225,20 @@ export default function App() {
     const startPolling = () => {
       if (pollTimer || closedIntentionally) return;
       pollTimer = window.setInterval(async () => {
-        if (closedIntentionally || !token) return;
+        const activeToken = tokenRef.current;
+        if (closedIntentionally || !activeToken) return;
         try {
           const [notifRes, reqRes] = await Promise.all([
             fetch('/api/notifications', {
               cache: 'no-store',
-              headers: { Authorization: `Bearer ${token}` },
+              headers: { Authorization: `Bearer ${activeToken}` },
             }),
             fetch('/api/requests', {
               cache: 'no-store',
-              headers: { Authorization: `Bearer ${token}` },
+              headers: { Authorization: `Bearer ${activeToken}` },
             }),
           ]);
+          if (tokenRef.current !== activeToken) return;
           if (notifRes.ok) {
             const notifData = (await notifRes.json()) as { notifications?: AppNotification[] };
             if (Array.isArray(notifData.notifications)) {
@@ -356,6 +370,7 @@ export default function App() {
     }
     const { token: nextToken, user } = data as { token: string; user: EmployeePublic };
     setAuthNotice('');
+    tokenRef.current = nextToken;
     setToken(nextToken);
     setCurrentUser(user);
     setActiveTab('dashboard');
@@ -368,6 +383,7 @@ export default function App() {
       // clear locally anyway
     }
     setAuthNotice('');
+    tokenRef.current = '';
     setToken('');
     setCurrentUser(null);
     setSelectedRequest(null);
@@ -680,6 +696,7 @@ export default function App() {
                   config={sheetsConfig}
                   apiFetch={apiFetch}
                   onConfigUpdated={(next) => {
+                    bootstrapSeqRef.current += 1;
                     setSheetsConfig(next);
                     setPublicInfo((prev) => ({
                       ...prev,
@@ -699,6 +716,7 @@ export default function App() {
                   companyAddress={sheetsConfig.companyAddress}
                   apiFetch={apiFetch}
                   onCompanyUpdated={(next) => {
+                    bootstrapSeqRef.current += 1;
                     setSheetsConfig(next);
                     setPublicInfo((prev) => ({
                       ...prev,
@@ -706,7 +724,10 @@ export default function App() {
                       companyAddress: next.companyAddress || prev.companyAddress,
                     }));
                   }}
-                  onTokenUpdated={(nextToken) => setToken(nextToken)}
+                  onTokenUpdated={(nextToken) => {
+                    tokenRef.current = nextToken;
+                    setToken(nextToken);
+                  }}
                   onDataReset={async () => {
                     await loadBootstrap();
                   }}

@@ -78,12 +78,16 @@ export function useOnlineStatus() {
     };
   }, [checkServer]);
 
+  const markOffline = useCallback(() => {
+    setNetworkReachable(false);
+  }, []);
+
   return {
     isOnline: browserOnline && networkReachable,
     browserOnline,
     serverReachable: networkReachable,
     checking,
     recheck: checkServer,
-    markOffline: () => setNetworkReachable(false),
+    markOffline,
   };
 }
