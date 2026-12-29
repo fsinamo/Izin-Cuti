@@ -124,7 +124,9 @@ export default function App() {
           },
         });
       } catch {
-        markOffline();
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          markOffline();
+        }
         throw new Error('Tidak dapat terhubung ke server. Pastikan koneksi internet aktif.');
       }
       const data = await res.json().catch(() => ({}));
@@ -177,6 +179,7 @@ export default function App() {
   }, [token, isOnline, loadBootstrap]);
 
   // Real-time WebSocket connection for instant notifications & live table updates
+  // Gracefully falls back to silent HTTP polling when WS is unavailable (e.g., Vercel serverless)
   useEffect(() => {
     if (!token || !isOnline) {
       if (wsRef.current) {
@@ -188,12 +191,64 @@ export default function App() {
 
     let closedIntentionally = false;
     let reconnectTimer: number | undefined;
+    let pollTimer: number | undefined;
+    let wsOpened = false;
+    let wsFailCount = 0;
+
+    const startPolling = () => {
+      if (pollTimer || closedIntentionally) return;
+      pollTimer = window.setInterval(async () => {
+        if (closedIntentionally || !token) return;
+        try {
+          const [notifRes, reqRes] = await Promise.all([
+            fetch('/api/notifications', {
+              cache: 'no-store',
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+            fetch('/api/requests', {
+              cache: 'no-store',
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+          ]);
+          if (notifRes.ok) {
+            const notifData = (await notifRes.json()) as { notifications?: AppNotification[] };
+            if (Array.isArray(notifData.notifications)) {
+              setNotifications(notifData.notifications);
+            }
+          }
+          if (reqRes.ok) {
+            const reqData = (await reqRes.json()) as { requests?: LeavePermitRequest[] };
+            if (Array.isArray(reqData.requests)) {
+              setRequests(reqData.requests);
+            }
+          }
+        } catch {
+          // ignore transient polling errors
+        }
+      }, 20000);
+    };
 
     const connect = () => {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
-      const ws = new WebSocket(wsUrl);
+      if (closedIntentionally) return;
+      let ws: WebSocket;
+      try {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+        ws = new WebSocket(wsUrl);
+      } catch {
+        startPolling();
+        return;
+      }
       wsRef.current = ws;
+
+      ws.onopen = () => {
+        wsOpened = true;
+        wsFailCount = 0;
+        if (pollTimer) {
+          window.clearInterval(pollTimer);
+          pollTimer = undefined;
+        }
+      };
 
       ws.onmessage = (event) => {
         try {
@@ -247,9 +302,17 @@ export default function App() {
       };
 
       ws.onclose = () => {
-        if (!closedIntentionally) {
-          reconnectTimer = window.setTimeout(connect, 4000);
+        if (closedIntentionally) return;
+        if (!wsOpened) {
+          wsFailCount += 1;
+          if (wsFailCount >= 2) {
+            startPolling();
+            return;
+          }
+          reconnectTimer = window.setTimeout(connect, 2500);
+          return;
         }
+        reconnectTimer = window.setTimeout(connect, 4000);
       };
     };
 
@@ -257,6 +320,7 @@ export default function App() {
     return () => {
       closedIntentionally = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pollTimer) window.clearInterval(pollTimer);
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;

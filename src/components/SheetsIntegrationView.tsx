@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -37,13 +37,16 @@ export const SheetsIntegrationView: React.FC<SheetsIntegrationViewProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const isDirtyRef = useRef(false);
 
   useEffect(() => {
-    setCompanyName(config.companyName);
-    setCompanyAddress(config.companyAddress);
-    setWebAppUrl(config.webAppUrl);
-    setAutoSync(config.autoSync);
-  }, [config]);
+    if (!isDirtyRef.current) {
+      setCompanyName(config.companyName);
+      setCompanyAddress(config.companyAddress);
+      setWebAppUrl(config.webAppUrl);
+      setAutoSync(config.autoSync);
+    }
+  }, [config.companyName, config.companyAddress, config.webAppUrl, config.autoSync]);
 
   useEffect(() => {
     void apiFetch<{ code: string }>('/api/sheets/apps-script-code')
@@ -71,6 +74,11 @@ export const SheetsIntegrationView: React.FC<SheetsIntegrationViewProps> = ({
         method: 'PUT',
         body: JSON.stringify(payload),
       });
+      isDirtyRef.current = false;
+      setCompanyName(res.config.companyName);
+      setCompanyAddress(res.config.companyAddress);
+      setWebAppUrl(res.config.webAppUrl);
+      setAutoSync(res.config.autoSync);
       onConfigUpdated(res.config);
       setSyncToken('');
       setFeedback({
@@ -137,6 +145,11 @@ export const SheetsIntegrationView: React.FC<SheetsIntegrationViewProps> = ({
         '/api/sheets/pull',
         { method: 'POST' }
       );
+      isDirtyRef.current = false;
+      setCompanyName(res.config.companyName);
+      setCompanyAddress(res.config.companyAddress);
+      setWebAppUrl(res.config.webAppUrl);
+      setAutoSync(res.config.autoSync);
       onConfigUpdated(res.config);
       await onRefreshAll();
       setFeedback({ type: 'ok', text: res.message });
@@ -205,24 +218,32 @@ export const SheetsIntegrationView: React.FC<SheetsIntegrationViewProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor="sheets-company-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
               Nama Perusahaan (Kop Surat / Laporan)
             </label>
             <input
+              id="sheets-company-name"
               required
               value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                setCompanyName(e.target.value);
+              }}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[#1D4ED8]"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor="sheets-company-address" className="block text-xs font-semibold text-slate-700 mb-1.5">
               Alamat Perusahaan
             </label>
             <input
+              id="sheets-company-address"
               required
               value={companyAddress}
-              onChange={(e) => setCompanyAddress(e.target.value)}
+              onChange={(e) => {
+                isDirtyRef.current = true;
+                setCompanyAddress(e.target.value);
+              }}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-[#1D4ED8]"
             />
           </div>
@@ -240,7 +261,10 @@ export const SheetsIntegrationView: React.FC<SheetsIntegrationViewProps> = ({
                   id="sheets-url"
                   type="url"
                   value={webAppUrl}
-                  onChange={(e) => setWebAppUrl(e.target.value)}
+                  onChange={(e) => {
+                    isDirtyRef.current = true;
+                    setWebAppUrl(e.target.value);
+                  }}
                   placeholder="https://script.google.com/macros/s/AKfycb.../exec"
                   className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-[#1D4ED8]"
                 />
@@ -280,7 +304,10 @@ export const SheetsIntegrationView: React.FC<SheetsIntegrationViewProps> = ({
                 <input
                   type="checkbox"
                   checked={autoSync}
-                  onChange={(e) => setAutoSync(e.target.checked)}
+                  onChange={(e) => {
+                    isDirtyRef.current = true;
+                    setAutoSync(e.target.checked);
+                  }}
                   className="rounded border-slate-300"
                 />
                 Sinkronisasi otomatis setiap ada perubahan data

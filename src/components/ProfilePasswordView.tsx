@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Building2, KeyRound, CheckCircle2, AlertCircle, Save } from 'lucide-react';
 import type { EmployeePublic, SheetsConfigPublic } from '../types.ts';
 import { getRoleLabel } from '../utils/format.ts';
@@ -22,6 +22,7 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
   const [editCompanyAddress, setEditCompanyAddress] = useState(companyAddress);
   const [companyBusy, setCompanyBusy] = useState(false);
   const [companyFeedback, setCompanyFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const isCompanyDirtyRef = useRef(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -30,8 +31,10 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    setEditCompanyName(companyName);
-    setEditCompanyAddress(companyAddress);
+    if (!isCompanyDirtyRef.current) {
+      setEditCompanyName(companyName);
+      setEditCompanyAddress(companyAddress);
+    }
   }, [companyName, companyAddress]);
 
   const handleSaveCompany = async (e: React.FormEvent) => {
@@ -46,6 +49,9 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
           companyAddress: editCompanyAddress.trim(),
         }),
       });
+      isCompanyDirtyRef.current = false;
+      setEditCompanyName(res.config.companyName);
+      setEditCompanyAddress(res.config.companyAddress);
       onCompanyUpdated(res.config);
       setCompanyFeedback({
         type: 'ok',
@@ -137,7 +143,10 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
                 type="text"
                 required
                 value={editCompanyName}
-                onChange={(e) => setEditCompanyName(e.target.value)}
+                onChange={(e) => {
+                  isCompanyDirtyRef.current = true;
+                  setEditCompanyName(e.target.value);
+                }}
                 placeholder="Contoh: PT Nusantara Karya Mandiri"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-[#1D4ED8]"
               />
@@ -151,7 +160,10 @@ export const ProfilePasswordView: React.FC<ProfilePasswordViewProps> = ({
                 rows={2}
                 required
                 value={editCompanyAddress}
-                onChange={(e) => setEditCompanyAddress(e.target.value)}
+                onChange={(e) => {
+                  isCompanyDirtyRef.current = true;
+                  setEditCompanyAddress(e.target.value);
+                }}
                 placeholder="Contoh: Jl. Jenderal Sudirman No. 10, Jakarta"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-[#1D4ED8]"
               />

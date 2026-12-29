@@ -5,7 +5,6 @@ import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createServer as createViteServer } from 'vite';
 import type {
   EmployeePublic,
   LeavePermitRequest,
@@ -19,8 +18,11 @@ import type {
 
 dotenv.config();
 
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const PORT = Number(process.env.PORT || 3000);
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = IS_VERCEL
+  ? path.resolve('/tmp', 'simacuti-data')
+  : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const APPS_SCRIPT_FILE = path.resolve(process.cwd(), 'google-apps-script', 'Code.gs');
@@ -97,8 +99,12 @@ function toPublicEmployee(emp: StoredEmployee): EmployeePublic {
 }
 
 function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+  } catch {
+    // ignore read-only fs errors in serverless environments
   }
 }
 
@@ -144,13 +150,21 @@ function loadConfig(): StoredConfig {
       return defaults;
     }
   }
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(defaults, null, 2), 'utf-8');
+  try {
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(defaults, null, 2), 'utf-8');
+  } catch {
+    // ignore write failures on read-only fs
+  }
   return defaults;
 }
 
 function saveConfig(next: StoredConfig): void {
   ensureDataDir();
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  try {
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  } catch {
+    // ignore write failures on read-only fs
+  }
 }
 
 function toPublicConfig(c: StoredConfig): SheetsConfigPublic {
@@ -459,13 +473,21 @@ function loadDB(): StoredDB {
     }
   }
   const initial = createInitialDB();
-  fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+  } catch {
+    // ignore write failures on read-only fs
+  }
   return initial;
 }
 
 function saveDB(next: StoredDB): void {
   ensureDataDir();
-  fs.writeFileSync(DB_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  } catch {
+    // ignore write failures on read-only fs
+  }
 }
 
 let db: StoredDB = loadDB();
@@ -739,6 +761,34 @@ function scheduleAutoSync(): void {
   });
 }
 
+async function syncNowIfVercel(): Promise<void> {
+  if (!IS_VERCEL || !config.autoSync || !config.webAppUrl) return;
+  try {
+    await pushToGoogleSheets();
+  } catch {
+    // never crash HTTP response on sync errors
+  }
+}
+
+let vercelHydrated = false;
+let vercelHydratePromise: Promise<void> | null = null;
+async function ensureHydratedOnVercel(): Promise<void> {
+  if (!IS_VERCEL || vercelHydrated || !config.webAppUrl) return;
+  if (!vercelHydratePromise) {
+    vercelHydratePromise = pullFromGoogleSheets()
+      .then(() => {
+        vercelHydrated = true;
+      })
+      .catch(() => {
+        vercelHydrated = true;
+      })
+      .finally(() => {
+        vercelHydratePromise = null;
+      });
+  }
+  await vercelHydratePromise;
+}
+
 // ============================================================================
 // WebSocket Real-Time Server
 // ============================================================================
@@ -828,9 +878,12 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
 // Security headers & no-cache for API
-app.use('/api', (_req, res, next) => {
+app.use('/api', async (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
+  if (IS_VERCEL) {
+    await ensureHydratedOnVercel();
+  }
   next();
 });
 
@@ -1538,7 +1591,7 @@ app.delete('/api/employees/:id', requireAuth, requireRoles('admin'), (req: AuthR
 });
 
 // Dedicated endpoint to update & persist Company Name & Address directly
-app.put('/api/company', requireAuth, requireRoles('admin'), (req, res) => {
+app.put('/api/company', requireAuth, requireRoles('admin'), async (req, res) => {
   const companyName = String(req.body?.companyName ?? '').trim();
   const companyAddress = String(req.body?.companyAddress ?? '').trim();
   if (!companyName || !companyAddress) {
@@ -1552,7 +1605,11 @@ app.put('/api/company', requireAuth, requireRoles('admin'), (req, res) => {
   };
   saveConfig(config);
   broadcastEvent('config:updated', toPublicConfig(config));
-  scheduleAutoSync();
+  if (IS_VERCEL) {
+    await syncNowIfVercel();
+  } else {
+    scheduleAutoSync();
+  }
   res.json({
     ok: true,
     message: 'Nama perusahaan dan alamat berhasil disimpan permanen.',
@@ -1565,7 +1622,7 @@ app.get('/api/sheets/config', requireAuth, requireRoles('admin'), (_req, res) =>
   res.json({ config: toPublicConfig(config) });
 });
 
-app.put('/api/sheets/config', requireAuth, requireRoles('admin'), (req, res) => {
+app.put('/api/sheets/config', requireAuth, requireRoles('admin'), async (req, res) => {
   const companyName = String(req.body?.companyName ?? config.companyName).trim();
   const companyAddress = String(req.body?.companyAddress ?? config.companyAddress).trim();
   const webAppUrl = String(req.body?.webAppUrl ?? config.webAppUrl).trim();
@@ -1589,7 +1646,11 @@ app.put('/api/sheets/config', requireAuth, requireRoles('admin'), (req, res) => 
   };
   saveConfig(config);
   broadcastEvent('config:updated', toPublicConfig(config));
-  scheduleAutoSync();
+  if (IS_VERCEL) {
+    await syncNowIfVercel();
+  } else {
+    scheduleAutoSync();
+  }
   res.json({ config: toPublicConfig(config) });
 });
 
@@ -1719,7 +1780,8 @@ async function start(): Promise<void> {
   wss.on('close', () => clearInterval(interval));
 
   const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
+  if (!isProd && !IS_VERCEL) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       plugins: [
         {
@@ -1771,4 +1833,9 @@ async function start(): Promise<void> {
   });
 }
 
-void start();
+export { app };
+export default app;
+
+if (!IS_VERCEL) {
+  void start();
+}
